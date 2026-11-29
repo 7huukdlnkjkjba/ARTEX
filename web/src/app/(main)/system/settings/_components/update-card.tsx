@@ -229,6 +229,16 @@ export function UpdateCard() {
               </Badge>
             </>
           )}
+          {info?.repo && (
+            <a
+              href={`https://github.com/${info.repo}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 text-xs text-muted-foreground underline-offset-4 hover:underline"
+            >
+              {info.repo}
+            </a>
+          )}
           {changelogHref && (
             <a
               href={changelogHref}
