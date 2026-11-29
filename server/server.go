@@ -284,6 +284,7 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 		s.initReverse(dataDir)     // 期 5 反弹 handler:penelope 受管进程 + 上期 reverse 会话诚实标 dead
 		s.seedReverseTools()       // reverse_listen 工具 seed 进 tools 表(默认绑 worker)
 		s.seedMSFTools()           // Metasploit 决策层工具 seed 进 tools 表(默认绑 worker)
+	s.seedWAFBypassTools()      // 通用 WAF 绕过引擎 seed 进 tools 表(默认绑 worker)
 		if err := s.seedFindingRetester(); err != nil {
 			log.Printf("[retester] seed: %v", err)
 		}

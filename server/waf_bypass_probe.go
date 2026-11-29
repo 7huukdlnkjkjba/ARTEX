@@ -20,6 +20,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/Autumn-27/artex/bypass"
 )
 
 // WAFProbeResult 是 WAF 绕过探测的结论。
@@ -293,4 +295,20 @@ func (s *Server) wafBypassProbe(w http.ResponseWriter, r *http.Request) {
 	log.Printf("[waf-probe] target=%s verdict=%s score=%d waf=%q bypassable=%t",
 		res.Target, res.Verdict, res.Score, res.WAFDetected, res.Bypassable)
 	writeJSON(w, 200, res)
+}
+
+// probeVariant 在 URL 上追加参数并计时，返回可用于差分判定的响应。
+func probeVariant(ctx context.Context, client *http.Client, u *url.URL, rawQuery string, timeout time.Duration) bypass.Response {
+	q := *u
+	if q.RawQuery != "" {
+		q.RawQuery += "&"
+	}
+	q.RawQuery += rawQuery
+	start := time.Now()
+	_, status, body := wafProbeOnce(ctx, client, &q, timeout)
+	r := bypass.Response{Status: status, Body: body, Length: len(body), Elapsed: time.Since(start)}
+	if status == 0 {
+		r.Err = "请求失败"
+	}
+	return r
 }
