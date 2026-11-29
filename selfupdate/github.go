@@ -116,6 +116,14 @@ func checkURL(u *url.URL) error {
 	return nil
 }
 
+// NoSemverReleaseError 表示 GitHub 最新 Release 的 tag 不是 vX.Y.Z（例如历史遗留的
+// 日期式 tag "v17.11"）。这不是网络故障，调用方应降级为"无可比较版本"而不是报错。
+type NoSemverReleaseError struct{ Tag string }
+
+func (e *NoSemverReleaseError) Error() string {
+	return fmt.Sprintf("最新 Release 的 tag「%s」不是 vX.Y.Z 语义化版本，已忽略", e.Tag)
+}
+
 // FetchLatest 查询最新正式版。
 func FetchLatest(ctx context.Context, c *http.Client) (*Release, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, latestURL, nil)
@@ -158,7 +166,7 @@ func FetchLatest(ctx context.Context, c *http.Client) (*Release, error) {
 	// tag 必须是 vX.Y.Z：仓库里历史遗留的日期式 tag（如 17.11）无法与 VERSION /
 	// README 的版本体系比较，直接拿它做"最新版"会让用户看到永远对不上的版本号。
 	if _, ok := parseVersion(rel.TagName); !ok {
-		return nil, fmt.Errorf("最新 Release 的 tag「%s」不是 vX.Y.Z 语义化版本，已忽略；请发布 vX.Y.Z 形式的 Release（或删除该 Release）", rel.TagName)
+		return nil, &NoSemverReleaseError{Tag: rel.TagName}
 	}
 	return &rel, nil
 }

@@ -230,6 +230,17 @@ func (s *Server) updateCheck(w http.ResponseWriter, r *http.Request) {
 	client := selfupdate.NewClient(s.m.GlobalProxy())
 	rel, err := relCache.get(r.Context(), client, force)
 	if err != nil {
+		var nsr *selfupdate.NoSemverReleaseError
+		if errors.As(err, &nsr) {
+			// 仓库最新 Release 是历史遗留的日期式 tag：不是故障，降级为"无可比较版本"，
+			// 否则前端会弹红框"无法连接 GitHub"，而真正的版本体系（VERSION/README）是 0.3.x。
+			out["latest"] = nsr.Tag
+			out["comparable"] = false
+			out["has_update"] = false
+			out["reason"] = fmt.Sprintf("仓库最新 Release 是 %s（非 vX.Y.Z），已忽略；当前 %s 视为最新。如需在线更新，请发布 vX.Y.Z 的 Release", nsr.Tag, current)
+			writeJSON(w, 200, out)
+			return
+		}
 		out["error"] = err.Error()
 		writeJSON(w, 200, out)
 		return
