@@ -155,6 +155,11 @@ func FetchLatest(ctx context.Context, c *http.Client) (*Release, error) {
 	if strings.TrimSpace(rel.TagName) == "" {
 		return nil, fmt.Errorf("Release 缺少 tag")
 	}
+	// tag 必须是 vX.Y.Z：仓库里历史遗留的日期式 tag（如 17.11）无法与 VERSION /
+	// README 的版本体系比较，直接拿它做"最新版"会让用户看到永远对不上的版本号。
+	if _, ok := parseVersion(rel.TagName); !ok {
+		return nil, fmt.Errorf("最新 Release 的 tag「%s」不是 vX.Y.Z 语义化版本，已忽略；请发布 vX.Y.Z 形式的 Release（或删除该 Release）", rel.TagName)
+	}
 	return &rel, nil
 }
 
