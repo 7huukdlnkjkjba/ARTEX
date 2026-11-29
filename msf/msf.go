@@ -15,6 +15,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -195,7 +196,7 @@ var catalog = map[string][]cand{
 			"REST 插件 XStream 反序列化（S2-052）", map[string]string{"TARGETURI": "/orders/3"}, nil},
 		{"exploit", "exploit/multi/http/struts2_namespace_ognl", "", 68,
 			"namespace OGNL 注入（S2-057）", nil, nil},
-		{"exploit", "exploit/multi/http/struts2_devmode", "", 55,
+		{"exploit", "exploit/multi/http/struts_dev_mode", "", 55,
 			"devMode 远程命令执行（S2-013 系）", map[string]string{"TARGETURI": "/"}, nil},
 	},
 	"log4j": {
@@ -205,9 +206,9 @@ var catalog = map[string][]cand{
 	"weblogic": {
 		{"exploit", "exploit/multi/http/weblogic_admin_handle_rce", "", 78,
 			"admin handle 未授权 RCE（CVE-2020-14882/14883）", map[string]string{"TARGETURI": "/console/css/%252e%252e%252fconsole.portal"}, nil},
-		{"exploit", "exploit/multi/http/weblogic_deserialize_asyncresponseservice", "", 65,
+		{"exploit", "exploit/multi/misc/weblogic_deserialize_asyncresponseservice", "", 65,
 			"AsyncResponseService 反序列化（CVE-2019-2725）", nil, nil},
-		{"exploit", "exploit/multi/http/weblogic_deserialize_marshalledobject", "", 55,
+		{"exploit", "exploit/multi/misc/weblogic_deserialize_marshalledobject", "", 55,
 			"MarshalObject 反序列化（CVE-2018-2628）", nil, nil},
 	},
 	"tomcat": {
@@ -215,19 +216,19 @@ var catalog = map[string][]cand{
 			"Tomcat Manager 弱口令 war 部署", nil, []string{"manager 路径可达", "需要 manager 凭据"}},
 		{"exploit", "exploit/multi/http/tomcat_jsp_upload_bypass", "", 60,
 			"JSP 上传绕过（CVE-2017-12615）", nil, nil},
-		{"exploit", "exploit/multi/http/ghostcat_tomcat_ajp", "", 50,
-			"AJP Ghostcat 文件读取/包含（CVE-2020-1938）", map[string]string{"RPORT": "8009"}, nil},
+		{"exploit", "exploit/multi/http/tomcat_partial_put_deserialization", "", 50,
+			"Tomcat partial PUT 反序列化（CVE-2020-9484）", map[string]string{"RPORT": "8080"}, nil},
 	},
 	"spring": {
 		{"exploit", "exploit/multi/http/spring_framework_rce_spring4shell", "", 75,
 			"Spring4Shell（CVE-2022-22965）", map[string]string{"TARGETURI": "/"}, nil},
-		{"exploit", "exploit/multi/http/spring_cloud_gateway_rce", "", 65,
+		{"exploit", "exploit/linux/http/spring_cloud_gateway_rce", "", 65,
 			"Spring Cloud Gateway Actuator RCE（CVE-2022-22947）", map[string]string{"TARGETURI": "/actuator"}, nil},
 	},
 	"jenkins": {
 		{"exploit", "exploit/multi/http/jenkins_script_console", "", 70,
 			"脚本控制台未授权/弱口令执行", map[string]string{"TARGETURI": "/script"}, nil},
-		{"exploit", "exploit/multi/http/jenkins_cli_deserialization", "", 55,
+		{"exploit", "exploit/linux/http/jenkins_cli_deserialization", "", 55,
 			"Jenkins CLI 反序列化（CVE-2017-1000353）", nil, nil},
 	},
 	"shiro": {
@@ -239,14 +240,14 @@ var catalog = map[string][]cand{
 			"fileserver 任意文件写 JSP（CVE-2016-3088）", map[string]string{"TARGETURI": "/"}, nil},
 	},
 	"solr": {
-		{"exploit", "exploit/linux/http/apache_solr_rce", "", 62,
-			"Solr Velocity/Config API RCE", map[string]string{"TARGETURI": "/solr/"}, nil},
+		{"exploit", "exploit/multi/http/solr_velocity_rce", "", 62,
+			"Solr Velocity 模板 RCE（CVE-2019-17558）", map[string]string{"TARGETURI": "/solr/"}, nil},
 	},
 	"confluence": {
-		{"exploit", "exploit/multi/http/confluence_widget_connector_rce", "", 68,
-			"Widget Connector OGNL（CVE-2019-3396）", nil, nil},
-		{"exploit", "exploit/multi/http/atlassian_confluence_ognl_injection", "", 62,
-			"OGNL 注入（CVE-2022-26134/2023-22527）", nil, nil},
+		{"exploit", "exploit/multi/http/atlassian_confluence_webwork_ognl_injection", "", 68,
+			"WebWork/Widget OGNL（CVE-2019-3396）", nil, nil},
+		{"exploit", "exploit/multi/http/atlassian_confluence_namespace_ognl_injection", "", 62,
+			"Namespace OGNL（CVE-2022-26134）", nil, nil},
 	},
 	"eternalblue": {
 		{"exploit", "exploit/windows/smb/ms17_010_eternalblue", "", 85,
@@ -265,8 +266,6 @@ var catalog = map[string][]cand{
 	"redis": {
 		{"exploit", "exploit/linux/redis/redis_replication_cmd_exec", "", 65,
 			"Redis 主从复制 RCE（未授权）", map[string]string{"RPORT": "6379"}, []string{"6379 未授权", "可执行 SLAVEOF/MODULE"}},
-		{"exploit", "exploit/linux/redis/redis_unauth_exec", "", 55,
-			"Redis 未授权写 crontab/SSH key", map[string]string{"RPORT": "6379"}, nil},
 	},
 	"ssh": {
 		{"auxiliary", "auxiliary/scanner/ssh/ssh_login", "", 60,
@@ -558,4 +557,26 @@ func Next(p Plan, idx int, out Outcome) Action {
 	default:
 		return next("执行报错")
 	}
+}
+
+// Modules lists every module path the catalog can emit, deduplicated.
+//
+// The closed loop can only exploit what the local Metasploit actually ships: a
+// candidate whose module file is missing degrades to the module_missing branch.
+// This accessor exists so the coverage test can prove that never happens for a
+// stock MSF tree.
+func Modules() []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, cands := range catalog {
+		for _, c := range cands {
+			if c.module == "" || seen[c.module] {
+				continue
+			}
+			seen[c.module] = true
+			out = append(out, c.module)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
