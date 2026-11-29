@@ -91,7 +91,12 @@ command -v go >/dev/null 2>&1 || die "未检测到 Go（项目需要 Go 1.26 或
 
 ARTEX_GOSUMDB="${ARTEX_GOSUMDB:-sum.golang.org}"
 if [ -z "${ARTEX_BUILD_VERSION:-}" ]; then
-  if command -v git >/dev/null 2>&1 && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  # VERSION 是仓库的单一版本来源（与 release tag 同体系 vX.Y.Z）。
+  # 不能直接用 git describe：本地 tag 可能是日期式（如 17.11），产出的
+  # 17.11-24-gHASH-dirty 无法与 release tag 比较，导致一键更新永远"不可比"。
+  if [ -f VERSION ]; then
+    ARTEX_BUILD_VERSION="$(tr -d '[:space:]' < VERSION)"
+  elif command -v git >/dev/null 2>&1 && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     ARTEX_BUILD_VERSION="$(git describe --tags --always --dirty)"
   else
     ARTEX_BUILD_VERSION="dev"
