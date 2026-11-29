@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	evid "github.com/Autumn-27/artex/evid"
 	"log"
 	"net"
 	"net/url"
@@ -334,12 +335,15 @@ func buildSQLMapArgs(a *sqlmapParams, proxy, outDir string) ([]string, error) {
 
 func parseSQLMapOutput(out string) map[string]any {
 	low := strings.ToLower(out)
+	status, statusDetail := evid.ToolVerdict("sqlmap", 0, out)
 	parsed := map[string]any{
-		"injectable":   strings.Contains(low, "is vulnerable") || strings.Contains(low, "is injectable"),
-		"dbms":         sqlmapField(out, "back-end DBMS:"),
-		"current_db":   sqlmapField(out, "current database:"),
-		"current_user": sqlmapField(out, "current user:"),
-		"is_dba":       strings.Contains(low, "current user is dba: true") || strings.Contains(low, "current user is dba: yes"),
+		"status":        status,
+		"status_detail": statusDetail,
+		"injectable":    strings.Contains(low, "is vulnerable") || strings.Contains(low, "is injectable"),
+		"dbms":          sqlmapField(out, "back-end DBMS:"),
+		"current_db":    sqlmapField(out, "current database:"),
+		"current_user":  sqlmapField(out, "current user:"),
+		"is_dba":        strings.Contains(low, "current user is dba: true") || strings.Contains(low, "current user is dba: yes"),
 	}
 	if dbs := sqlmapDatabases(out); len(dbs) > 0 {
 		parsed["databases"] = dbs

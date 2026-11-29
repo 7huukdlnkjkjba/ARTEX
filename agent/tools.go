@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	evid "github.com/Autumn-27/artex/evid"
 	"strconv"
 	"strings"
 
@@ -1529,6 +1530,11 @@ func (t *ToolSet) addFinding() actool.CoreTool {
 		if err != nil {
 			return actool.Errorf(err.Error()), nil
 		}
+		// 反幻觉闸门：只拒绝"空话/推测"式证据，误伤面控制到最小（严格判据在 report_finding_gated）。
+		if bad, why := evid.ClaimOnly(a.Summary, a.Evidence); bad {
+			return actool.Errorf("finding 写回被拒（证据不足）：" + why + "；请附工具原始输出/响应片段/哈希，或用 report_finding_gated 走台账闸门"), nil
+		}
+		a.Evidence = evid.Normalize(a.Evidence, 8000)
 		input := db.RecordFindingInput{TaskID: t.taskID, ExplorationID: t.ts.ID(), IntentID: pid(a.IntentID), VulnClass: a.VulnClass, Name: a.Name, Severity: a.Severity, Summary: a.Summary, Evidence: a.Evidence, Worker: t.worker, AssetIDs: pidList(a.AssetIDs)}
 		anchorText := strings.Join([]string{input.Name, input.Summary, input.Evidence}, "\n")
 		if strings.TrimSpace(input.Name) == "" {
