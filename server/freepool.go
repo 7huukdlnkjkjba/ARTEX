@@ -65,6 +65,21 @@ type freeSource struct {
 func builtinFreeSources() []freeSource {
 	return []freeSource{
 		{
+			Key:      "freellmapi",
+			Name:     "FreeLLMAPI (AI轮替池)",
+			BaseURL:  "http://127.0.0.1:3001/v1",
+			Models:   []string{"auto"},
+			Keyless:  true,
+			Tools:    true,
+			DocsURL:  "https://github.com/777777/freellmapi",
+			Note:     "本地 FreeLLMAPI 网关，自动路由到多家免费提供商 (Kilo/OVH/AIHorde/...)，故障自动切换；本机网关默认密钥来自 FREELLMAPI_API_KEY",
+			RPS:      0,
+			RPM:      0,
+			ContextK: 1048,
+			Local:    true,
+			EnvKey:   "FREELLMAPI_API_KEY",
+		},
+		{
 			Key:      "ollama",
 			Name:     "本地 Ollama",
 			BaseURL:  "http://127.0.0.1:11434/v1",
@@ -77,19 +92,6 @@ func builtinFreeSources() []freeSource {
 			RPM:      0,
 			ContextK: 32,
 			Local:    true,
-		},
-		{
-			Key:      "pollinations",
-			Name:     "Pollinations",
-			BaseURL:  "https://text.pollinations.ai/openai",
-			Models:   []string{"openai-fast"},
-			Keyless:  true,
-			Tools:    true,
-			DocsURL:  "https://github.com/pollinations/pollinations",
-			Note:     "匿名免费档，无需 Key；限 1 次/45 秒，填 pollen key 可提额，适合兜底",
-			RPS:      0.02,
-			RPM:      1.5,
-			ContextK: 128,
 		},
 		{
 			Key:      "openrouter",
@@ -504,12 +506,9 @@ func (s *Server) ensureFreePoolSeed() {
 			}
 			continue
 		}
-		key := ""
-		if !src.Keyless {
-			key = sourceEnvKey(src)
-			if key == "" {
-				continue // 没有 Key 的付费档不占用池位，等操作员自己添加
-			}
+		key := sourceEnvKey(src)
+		if key == "" && !src.Keyless {
+			continue // 没有 Key 的付费档不占用池位，等操作员自己添加
 		}
 		acc, err := s.createFreePoolAccount(src, "", key, "")
 		if err != nil {

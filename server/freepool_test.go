@@ -47,8 +47,8 @@ func TestBuiltinFreeSourcesHaveKeylessDefault(t *testing.T) {
 	if keyless == 0 {
 		t.Fatal("catalog has no keyless source: a fresh install would have an empty pool")
 	}
-	if _, ok := freeSourceByKey("pollinations"); !ok {
-		t.Fatal("pollinations (keyless default) missing from catalog")
+	if _, ok := freeSourceByKey("freellmapi"); !ok {
+		t.Fatal("freellmapi (keyless default) missing from catalog")
 	}
 }
 
@@ -100,11 +100,11 @@ func TestProbeFreeAccountAcceptsCompletion(t *testing.T) {
 // Pool member names must stay unique so a second account of the same source does
 // not collide with the UNIQUE(name) constraint on llm_profiles.
 func TestProfileNameForFreeAccountDeduplicates(t *testing.T) {
-	src := freeSource{Key: "pollinations", Name: "Pollinations"}
-	existing := []*db.LLMProfile{{Name: "免费池·Pollinations"}, {Name: "免费池·Pollinations #2"}}
+	src := freeSource{Key: "freellmapi", Name: "FreeLLMAPI"}
+	existing := []*db.LLMProfile{{Name: "免费池·FreeLLMAPI"}, {Name: "免费池·FreeLLMAPI #2"}}
 	got := profileNameForFreeAccount(src, existing, "")
-	if got != "免费池·Pollinations #3" {
-		t.Fatalf("name = %q, want 免费池·Pollinations #3", got)
+	if got != "免费池·FreeLLMAPI #3" {
+		t.Fatalf("name = %q, want 免费池·FreeLLMAPI #3", got)
 	}
 	got = profileNameForFreeAccount(src, nil, "工作号")
 	if !strings.Contains(got, "工作号") {

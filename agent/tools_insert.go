@@ -734,6 +734,9 @@ func (t *ToolSet) WorkerTools() []actool.CoreTool {
 		// 侦察：RustScan 全端口扫描（T1046）。只执行/解析/回写 fact，端口→服务与
 		// 下一步由模型决定；端口开放本身不写 finding。
 		t.toolRustscan(),
+		// Nmap 端口扫描（T1046）。只执行/解析/回写 fact，端口→服务与
+		// 下一步由模型决定；端口 open 本身不写 finding。
+		t.toolNmap(),
 		// HTTP 黑盒：单请求侦察 + 基线/变体差分。复用任务代理/录制，执行归代码，
 		// 判断归模型；不自动写 fact/finding。
 		t.toolReconHTTP(), t.toolHTTPDiff(),
