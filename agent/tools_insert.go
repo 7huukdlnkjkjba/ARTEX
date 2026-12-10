@@ -737,6 +737,10 @@ func (t *ToolSet) WorkerTools() []actool.CoreTool {
 		// Nmap 端口扫描（T1046）。只执行/解析/回写 fact，端口→服务与
 		// 下一步由模型决定；端口 open 本身不写 finding。
 		t.toolNmap(),
+		// Tor 连接池：启动/查询/轮换 Tor 电路、设置全局 Tor 出口代理（期 3c）
+		t.torpoolStartTool(), t.torpoolStatusTool(), t.torpoolRotateTool(), t.torpoolAddGlobalTool(),
+		// 反取证：清除事件日志/Prefetch/ShellBag/时间戳等痕迹（期 3c）
+		t.antiforensicsCleanTool(),
 		// HTTP 黑盒：单请求侦察 + 基线/变体差分。复用任务代理/录制，执行归代码，
 		// 判断归模型；不自动写 fact/finding。
 		t.toolReconHTTP(), t.toolHTTPDiff(),

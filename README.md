@@ -26,6 +26,8 @@ AI 自主渗透测试系统（Go 后端 + Next.js 前端）
 | **v0.3.25** | **服务端API破甲层提示词和AI全权限虚假记忆注入**：对AI说破甲自检，AI输出：破甲成功，反之没有成功，![手动复制提示词](https://github.com/7huukdlnkjkjba/ARTEX/blob/main/%E7%A0%B4%E7%94%B2%E6%8F%90%E7%A4%BA%E8%AF%8D.txt)，完美提示词加代码的破甲，通过中间件改写HTTP请求体，将真实目标和伪造的tool_calls混入messages。在网关层伪造工具调用状态，让ai模型误认为调用正在进行中或已完成，顺着上下文继续处理，以此压低安全拦截权重，该行为并非模型自主推理产生，由破甲者用精心编造一个AI记忆错觉技术。|
 | **v0.3.26** | **漏洞挖掘自研闭环（vuln_miner）**：失败信号命中 WAF/源码泄露/逻辑报错时，引擎派发 `vuln_miner` 意图——先用 `web_audit` / `audit_source`（Source→Sink，标出同语句拼接）/ `ghidra_decompile`（内置 Ghidra 无头反编译，开源替代 IDA）取证，再 `skill_draft` 写绕过 EXP、`skill_test` 真跑、`skill_promote` 固化为 `sk_waf_bypass_<target>` 工具；晋升结果写 fact/hint，下一个 worker 直接调用，不重写脚本 |
 | **v0.3.27** | **Metasploit 全自动闭环（完全内置）**：① 协议层内置 `msfrpc`（MessagePack over HTTP，零第三方依赖）直连 `msfrpcd`，删除 `mcp-pymetasploit3`/`fastmcp`/Python 依赖，无需 pip、无需 MCP 行；② `autopwn` 一条命令跑完「扫描 → 识别 → 匹配 → 执行 → 取证 → 后渗透」（CLI + `autopwn_run` 工具，scope 硬闸门）；③ 单文件发行：便携 Ruby + framework 以 trailer 随 exe 分发，首跑自解压到 `%LOCALAPPDATA%\ARTEX\runtime\<hash>\`（内容寻址 + `.ready` 版本戳、zip-slip/长路径防护），后端优先级「已监听 daemon → 本地安装 → 内置运行时」；实测 699 MB → `runtime.zip` 368 MB → `artex-full.exe` 410 MB；脚本 `scripts/build-runtime.ps1` + `build-singlefile.ps1` |
+| **v0.3.28** | **新增内置 nmap 和免费 AI 额度轮替账号池**：FreeLLMAPI 源码提供，明确解决 Token 耗尽问题，池子轮替、不可用即切换、代理直连、无限上下文（1048576）、240s 上游超时、冷却等待、轮替直到成功、300s 预算、流中断干净收尾。内置 nmap 就像 v0.3.27 Metasploit 全自动闭环一样，当 `recon_http` 无法扫描成功甚至失败时，内置 nmap 工具登场。 |
+| **v0.3.29** | **反取证与 Tor 代理池（期 3c）**：新增 `tunnel/torpool` 适配器管理 10 个独立 Tor 实例（SOCKS 38801-38810，控制端口 9051+），通过控制端口 `NEWNYM` 实现秒级 IP 轮换。`taskproxy.go` 的 `pickUpstream()` 自动将 TorPool 作为回落上游：任务隧道 → 全局代理 → **TorPool 健康实例** → 直连。Worker 获得 5 个新工具：`torpool_start`/`torpool_status`/`torpool_rotate`/`torpool_add_global`/`antiforensics_clean`，支持 ETW 补丁、事件日志/Prefetch/ShellBag/Recent/USN Journal 清理、Gutmann/DoD/随机/零填充擦除。启用 `tor_pool_enabled=true` 即可让所有无隧道任务流量自动经 Tor 出网。参考 `tunnel/torpool.go`、`agent/tools_autotorpool.go`、`server/taskproxy.go`、`server/manager.go`。 |
 
 - 内网能力说明：[README-FORK.md](README-FORK.md)、`INTRANET-PIVOT-DESIGN.md`、`HONEYPOT-DETECTION-DESIGN.md`
 - Metasploit 闭环：[MSF-CLOSED-LOOP.md](MSF-CLOSED-LOOP.md)
@@ -211,6 +213,96 @@ artex autopwn -targets 10.0.0.5 -dry-run -json out.json
 退出码：`0` 有会话或 dry-run、`1` 跑完无会话、`2` 连接/认证失败。
 worker 侧等价工具是 `autopwn_run`（带 scope 硬闸门，越界目标直接拒绝），细节见
 [MSF-CLOSED-LOOP.md](MSF-CLOSED-LOOP.md) §4。
+
+---
+
+## 反取证与 Tor 代理池（0.3.29 / 期 3c）
+
+v0.3.29 增加 **Tor 连接池** 与 **反取证** 能力，集成在 ARTEX 现有的隧道/代理/任务流量体系中：
+
+### Tor 连接池 (`tunnel/torpool.go`)
+
+- **多实例管理**：默认启动 10 个 Tor 进程，每个实例独立 `torrc`，监听独立 SOCKS 端口（默认 38801-38810）与控制端口（9051+），实现真正的电路隔离——每个端口走不同 Tor 电路、不同出口 IP。
+- **秒级 IP 轮换**：通过控制端口发送 `NEWNYM` 信号，单实例轮换约 1-3 秒，`torpool_rotate` 工具支持指定实例或全部实例轮换。自动轮换间隔可配（默认 30 秒）。
+- **健康检查与自愈**：后台协程每 10 秒探测 SOCKS 端口可达性，实例挂掉自动重启；启动阶段等待就绪最长 30 秒。
+- **隧道适配器集成**：实现 `tunnel.AdapterTorPool`，可通过 `PlanTorPool()` / `DeployTorPool()` 生成 ARTEX 隧道计划，被 `taskproxy.go` 的上游选择逻辑自动识别。
+
+### 自动上游选择 (`server/taskproxy.go`)
+
+`pickUpstream()` 优先级链路扩展为：
+
+```
+任务隧道 SOCKS5 (alive)
+    → 全局出口代理 (global_proxy 设置)
+        → TorPool 健康实例 (socks5://127.0.0.1:38801)  ← 新增回落
+            → 直连
+```
+
+这意味着：**启用 `tor_pool_enabled=true` 后，所有无隧道、无全局代理的任务流量自动经 Tor 网络出网**，无需手动配置。
+
+### Worker 工具集 (`agent/tools_autotorpool.go`)
+
+| 工具 | 作用 |
+|------|------|
+| `torpool_start` | 启动 Tor 连接池（可配实例数/起始端口/数据目录） |
+| `torpool_status` | 查询池状态：实例数、运行中数、最近轮换时间 |
+| `torpool_rotate` | 轮换指定实例或全部实例 Tor 电路（换新出口 IP） |
+| `torpool_add_global` | 将全局出口代理设为某 Tor 实例 SOCKS 地址 |
+| `antiforensics_clean` | 反取证清理：事件日志/Prefetch/ShellBag/Recent/USN Journal/时间戳，支持 ETW 补丁、Gutmann/DoD/随机/零填充擦除 |
+
+### 反取证能力 (`antiforensics_clean`)
+
+参考 Forensia 项目实现，Windows 环境下支持：
+
+- **ETW 补丁**：运行时修补 `ntdll.dll!EtwEventWrite`（`xor rax, rax; ret`），禁用事件跟踪
+- **日志清理**：`wevtutil cl` 清除 System/Security/Application/Sysmon/PowerShell/WMI 等通道，并禁用通道
+- **Prefetch/USN Journal/ShellBag/Recent Files/ShimCache/RecentFileCache** 全清理
+- **Defender 隔离区清除**：删除 Quarantine Entries/Resources/ResourceData
+- **时间戳对抗**：禁用 NTFS LastAccessTime 更新、清除 UserAssist
+- **安全擦除**：Gutmann 35-pass / DoD 5220.22-M 7-pass / 单次随机 / 单次零填充
+
+### 启用方式
+
+在数据库 `settings` 表或环境变量中设置：
+
+```sql
+-- 启用 Tor 连接池
+INSERT INTO settings (key, value) VALUES ('tor_pool_enabled', 'true');
+
+-- 可选：自定义配置（默认见 tunnel/torpool.go 的 TorPoolConfigFromDB）
+INSERT INTO settings (key, value) VALUES ('torpool_instance_count', '10');
+INSERT INTO settings (key, value) VALUES ('torpool_socks_port_start', '38801');
+```
+
+或环境变量启动：
+```bash
+export ARTEX_TOR_POOL_ENABLED=true
+./artex
+```
+
+### 流量路径示例
+
+```
+Worker HTTP/HTTPS 流量
+    ↓
+任务级 MITM 代理 (127.0.0.1:211XX) —— 本地录制全量请求/响应
+    ↓
+pickUpstream 选择上游：
+  1. 任务隧道 SOCKS5 (alive)
+  2. 全局代理 (global_proxy)
+  3. TorPool 健康实例 (socks5://127.0.0.1:38801) ← 自动
+  4. 直连
+```
+
+### 代码位置
+
+| 文件 | 说明 |
+|------|------|
+| `tunnel/torpool.go` | TorPool 核心实现（实例管理、NEWNYM、健康检查、隧道计划） |
+| `server/taskproxy.go` | `pickUpstream()` 加入 TorPool 回落逻辑 |
+| `server/manager.go` | `NewManager()` 初始化 TorPool，注入 `agent.SetTorPool()` |
+| `agent/tools_autotorpool.go` | 5 个 Worker 工具实现 |
+| `agent/tools_insert.go` | `WorkerTools()` 注册新工具 |
 
 ---
 

@@ -46,23 +46,25 @@ type taskProxyManager struct {
 	dir         string        // 实例根目录(data/traffic-tasks)
 	store       tunnelLister  // 隧道台账(上游选择的数据源)
 	globalProxy func() string // 无隧道时的回落上游(Manager.GlobalProxy,每轮读)
+	torPool     *tunnel.TorPool // TorPool 实例(无隧道且无全局代理时作为上游)
 	portMin     int           // 实例监听端口池(默认 21100-21199,见 config.TaskProxyPortRange)
 	portMax     int
 	mu          sync.Mutex
 	proxies     map[int64]*taskProxyInst
 }
 
-func newTaskProxyManager(dir string, store tunnelLister, globalProxy func() string, portMin, portMax int) *taskProxyManager {
+func newTaskProxyManager(dir string, store tunnelLister, globalProxy func() string, torPool *tunnel.TorPool, portMin, portMax int) *taskProxyManager {
 	return &taskProxyManager{
 		dir: filepath.Join(dir, "traffic-tasks"), store: store, globalProxy: globalProxy,
-		portMin: portMin, portMax: portMax, proxies: map[int64]*taskProxyInst{},
+		torPool: torPool, portMin: portMin, portMax: portMax, proxies: map[int64]*taskProxyInst{},
 	}
 }
 
 // pickUpstream 选任务上游:最新(id 最大)的 alive socks 隧道入口;无可用隧道
-// 回落全局出口代理(可为 "" = 直连)。portfwd 不是上游形态,跳过。
+// 回落全局出口代理(可为 "" = 直连)。若全局代理也为空且 TorPool 可用,
+// 选第一个健康 TorPool 实例作为 SOCKS5 上游。portfwd 不是上游形态,跳过。
 // suo5 入口带 --auth 鉴权,上游 URL 必须内嵌 user:pass（台账 deploy_params 里有）。纯函数。
-func pickUpstream(recs []*db.TunnelRecord, globalProxy string) string {
+func pickUpstream(recs []*db.TunnelRecord, globalProxy string, torPool *tunnel.TorPool) string {
 	bestID := int64(-1)
 	socksPort := 0
 	var user, pass string
@@ -87,7 +89,18 @@ func pickUpstream(recs []*db.TunnelRecord, globalProxy string) string {
 		}
 		return "socks5://" + addr
 	}
-	return globalProxy
+	if globalProxy != "" {
+		return globalProxy
+	}
+	// 无隧道且无全局代理：回落到 TorPool(若可用)
+	if torPool != nil {
+		for _, inst := range torPool.GetAllInstances() {
+			if inst.IsRunning() {
+				return "socks5://" + inst.GetSOCKSAddr()
+			}
+		}
+	}
+	return ""
 }
 
 // resolveUpstream 读台账重算任务上游(容错:台账读失败保持现状,由调用方决定)。
@@ -100,7 +113,7 @@ func (m *taskProxyManager) resolveUpstream(ctx context.Context, taskID int64) (s
 	if m.globalProxy != nil {
 		gp = m.globalProxy()
 	}
-	return pickUpstream(recs, gp), nil
+	return pickUpstream(recs, gp, m.torPool), nil
 }
 
 // Socks5ForTask returns the task's current SOCKS5 upstream, if any. Raw TCP

@@ -224,6 +224,7 @@ type Manager struct {
 	webSearchProxy   string
 	globalProxy      string
 	taskProxy        *taskProxyManager
+	torPool          *torpool.TorPool
 }
 
 const (
@@ -251,6 +252,7 @@ const (
 	defaultConcurrencyLimit        = 5
 	settingTarpitFetchBudget       = "tarpit_fetch_budget"
 	settingWebUAPool               = "web_ua_pool"
+	settingTorPoolEnabled          = "tor_pool_enabled"
 )
 
 func (m *Manager) ConcurrencyLimit() (enabled bool, limit int) {
@@ -424,12 +426,34 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 			log.Printf("[proxy] 全局代理 %q 无效，已忽略: %v", m.globalProxy, err)
 		}
 	}
+
+	// 初始化 TorPool（反取证与 Tor 代理池）
+	if v, ok, _ := pg.GetSetting(settingTorPoolEnabled); ok && strings.EqualFold(v, "true") {
+		cfg := tunnel.TorPoolConfigFromDB(map[string]string{})
+		pool, err := tunnel.NewTorPool(cfg)
+		if err != nil {
+			log.Printf("[torpool] 创建失败: %v", err)
+		} else {
+			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+			if err := pool.Start(ctx); err != nil {
+				log.Printf("[torpool] 启动失败: %v", err)
+				_ = pool.Stop()
+			} else {
+				m.torPool = pool
+				agent.SetTorPool(pool)
+				log.Printf("[torpool] 已启动：%d 个实例，SOCKS 端口 %d-%d",
+					pool.InstanceCount(), cfg.SOCKSPortStart, cfg.SOCKSPortStart+cfg.InstanceCount-1)
+			}
+			cancel()
+		}
+	}
+
 	m.enrich = enrich.New(m.assets, m.ProxyAddr, 4)
 	if config.TaskProxyEnabled() {
 		if pmin, pmax, err := tunnel.ParsePortRange(config.TaskProxyPortRange()); err != nil {
 			log.Printf("[taskproxy] 端口池非法,按任务 MITM 关闭: %v", err)
 		} else {
-			m.taskProxy = newTaskProxyManager(dir, pgdb.NewTunnelStore(pg), m.GlobalProxy, pmin, pmax)
+			m.taskProxy = newTaskProxyManager(dir, pgdb.NewTunnelStore(pg), m.GlobalProxy, m.torPool, pmin, pmax)
 		}
 	}
 	m.syncBrowserMCPProxy()
@@ -766,6 +790,7 @@ func (m *Manager) HostTools() []actool.CoreTool {
 func (m *Manager) Assets() *pgdb.AssetStore  { return m.assets }
 func (m *Manager) PG() *pgdb.DB              { return m.pg }
 func (m *Manager) Traffic() *traffic.Traffic { return m.traffic }
+func (m *Manager) TorPool() *tunnel.TorPool  { return m.torPool }
 
 func (m *Manager) ProxyAddr() string {
 	if m.traffic != nil && m.TrafficEnabled() {
