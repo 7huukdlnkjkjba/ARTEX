@@ -60,12 +60,12 @@ func TestPickUpstream(t *testing.T) {
 		{"suo5 上游内嵌 auth", []*db.TunnelRecord{suo5Rec(9, db.TunnelAlive, 20809)}, "socks5://artex:deadbeef@127.0.0.1:20809"},
 	}
 	for _, c := range cases {
-		if got := pickUpstream(c.recs, global); got != c.want {
+		if got := pickUpstream(c.recs, global, nil); got != c.want {
 			t.Errorf("%s: pickUpstream = %q, want %q", c.name, got, c.want)
 		}
 	}
 	// 全局为空(直连)时无隧道上游也是空。
-	if got := pickUpstream(nil, ""); got != "" {
+	if got := pickUpstream(nil, "", nil); got != "" {
 		t.Errorf("无隧道+无全局代理应为直连(空), got %q", got)
 	}
 }
@@ -91,7 +91,7 @@ func managedPortRegistered(port int) bool {
 func TestTaskProxyLifecycle(t *testing.T) {
 	port := freePort(t)
 	lister := &fakeTunnelLister{}
-	m := newTaskProxyManager(t.TempDir(), lister, func() string { return "http://127.0.0.1:9000" }, port, port)
+	m := newTaskProxyManager(t.TempDir(), lister, func() string { return "http://127.0.0.1:9000" }, nil, port, port)
 	ctx := context.Background()
 
 	addr, ca := m.ForTask(ctx, 42)

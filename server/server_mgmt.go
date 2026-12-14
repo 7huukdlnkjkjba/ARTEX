@@ -1536,7 +1536,10 @@ func skillRelPath(file string) (string, string) {
 	if clean == "." || filepath.IsAbs(clean) || strings.HasPrefix(clean, "..") {
 		return "", "invalid path"
 	}
-	return clean, ""
+	// 对外一律用 "/"：技能包里的相对路径是跨平台资源（zip 条目、前端 URL、
+	// 其他操作系统的 agent 都会读），Windows 的 "\" 会让同一份 skill 在别处失效。
+	// filepath.Join 仍能正确消费 "/"，所以调用方无需改动。
+	return filepath.ToSlash(clean), ""
 }
 
 // walkSkillFiles returns all files under root (relative to root), sorted,

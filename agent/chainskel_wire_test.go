@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -38,8 +39,17 @@ func TestAddOneIntentChainTags(t *testing.T) {
 		t.Fatalf("取意图节点: %v", err)
 	}
 	payload := string(n.Payload)
-	if !strings.Contains(payload, `"chain_tags":["web","priv"]`) {
-		t.Fatalf("payload 应含规整后的 chain_tags, got: %s", payload)
+	// payload 列是 jsonb：PostgreSQL 读回来是 `"k": v` 这种带空格的规范形式，
+	// 所以按结构比对，不按字节比对。
+	var got struct {
+		Summary   string   `json:"summary"`
+		ChainTags []string `json:"chain_tags"`
+	}
+	if err := json.Unmarshal(n.Payload, &got); err != nil {
+		t.Fatalf("payload 不是合法 JSON: %v (%s)", err, payload)
+	}
+	if len(got.ChainTags) != 2 || got.ChainTags[0] != "web" || got.ChainTags[1] != "priv" {
+		t.Fatalf("payload 应含规整后的 chain_tags(web,priv), got: %s", payload)
 	}
 	// 原有字段不受影响
 	if !strings.Contains(payload, `"summary"`) {

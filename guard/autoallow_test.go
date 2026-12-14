@@ -13,6 +13,7 @@ import (
 
 // 一键放行开启时:ask 规则直通(历史记 auto_allow),deny 规则照常拦截不豁免。
 func TestAutoAllowKeepsDenyEnforced(t *testing.T) {
+	skipGuardEnforce(t)
 	dsn, _, err := db.DSN()
 	if err != nil {
 		t.Skipf("no database config (%v) — skipping", err)

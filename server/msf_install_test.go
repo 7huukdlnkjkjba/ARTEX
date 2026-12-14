@@ -1,3 +1,11 @@
+//go:build msfinstall
+
+// 这个用例校验的是「自动安装 mcp-pymetasploit3」的 opt-in 流程：它依赖
+// Server.ensureMCPPython 与 mcpReady()，而这两个符号在当前树里没有实现
+// （server/msf_install.go 从未入库）。为了让 ./server 的常规测试能编译，
+// 这里用 build tag 隔离，需要跑时显式打开：
+//
+//	go test -tags msfinstall ./server -run TestAutoInstallMCP -v
 package server
 
 import (

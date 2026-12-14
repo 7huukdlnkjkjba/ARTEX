@@ -90,6 +90,8 @@ func mainAgentSystem(goal, dataDir, workDir string) string {
 }
 
 func (m *MainAgent) Chat(ctx context.Context, taskID int64, mainSeg int, as *db.AssetStore, ts *db.ExplorationStore, goal, message string, emit func(db.Activity), notify, resume func(), notifyGoal, notifyHint func([]string)) (string, error) {
+	// 客户对话轮：破甲层 L1 人格分配器在这一轮生效（客户说逆向/权杖/渗透 → 对应人格）。
+	ctx = WithPersonaRouting(ctx, true)
 	tsx := NewToolSet(ts, "human")
 	tsx.SetFindingRecorder(m.findingRecorder)
 	if as != nil {

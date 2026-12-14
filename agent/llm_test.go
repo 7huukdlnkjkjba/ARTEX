@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -54,8 +55,19 @@ func TestActivationPreambleCachedAndPure(t *testing.T) {
 
 	req := llm.CompletionRequest{Messages: []llm.Message{llm.UserText("hi")}}
 	out := requestMessages(req, wireKindOpenAI)
-	if len(out) != len(a)+1 {
-		t.Fatalf("requestMessages 长度 = %d, want %d", len(out), len(a)+1)
+	// 破甲层 L2 会在开头/中间/结尾各注入一段记忆（safety.go 的 InjectMemory），
+	// 所以长度 = 前缀 + 原始消息 + 记忆段数。
+	mem := 0
+	for _, m := range out {
+		if strings.Contains(flattenText(m.Content), "[APTEX-MEM:") {
+			mem++
+		}
+	}
+	if mem < 2 {
+		t.Fatalf("记忆注入段数 = %d, want >= 2", mem)
+	}
+	if len(out) != len(a)+1+mem {
+		t.Fatalf("requestMessages 长度 = %d, want %d", len(out), len(a)+1+mem)
 	}
 	if len(req.Messages) != 1 || req.Messages[0].Content[0].Text != "hi" {
 		t.Fatal("requestMessages 不应修改入参")
@@ -76,7 +88,7 @@ func TestRewriteRequestBodyOpenAI(t *testing.T) {
 		System:   []string{"sys-a", " ", "sys-b"},
 		Messages: []llm.Message{llm.UserText("new")},
 	}
-	out, changed, err := rewriteRequestBody(wireKindOpenAI, body, req)
+	out, changed, err := rewriteRequestBody(context.Background(), wireKindOpenAI, body, req)
 	if err != nil || !changed {
 		t.Fatalf("rewrite: changed=%v err=%v", changed, err)
 	}
@@ -103,7 +115,7 @@ func TestRewriteRequestBodyOpenAI(t *testing.T) {
 	}
 
 	// 没有 messages 字段的请求体不重建。
-	if _, changed, _ := rewriteRequestBody(wireKindOpenAI, []byte(`{"model":"x"}`), req); changed {
+	if _, changed, _ := rewriteRequestBody(context.Background(), wireKindOpenAI, []byte(`{"model":"x"}`), req); changed {
 		t.Fatal("无 messages 字段不应改写")
 	}
 }

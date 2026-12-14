@@ -93,7 +93,7 @@ func (t *ToolSet) torpoolStartHandler(ctx context.Context, in json.RawMessage) (
 		DataDir          string `json:"data_dir"`
 	}
 	if err := json.Unmarshal(in, &p); err != nil {
-		return actool.Errorf("参数解析失败：%v", err), nil
+		return actool.Errorf("参数解析失败：" + err.Error()), nil
 	}
 
 	if p.InstanceCount <= 0 {
@@ -113,7 +113,7 @@ func (t *ToolSet) torpoolStartHandler(ctx context.Context, in json.RawMessage) (
 	}
 
 	pool := GetTorPool()
-	if pool != nil && pool.IsRunning() {
+	if pool != nil && pool.RunningCount() > 0 {
 		return jsonResult(map[string]any{
 			"status":   "already_running",
 			"instances": pool.InstanceCount(),
@@ -154,7 +154,7 @@ func (t *ToolSet) torpoolRotateHandler(ctx context.Context, in json.RawMessage) 
 		InstanceID *int64 `json:"instance_id,omitempty"`
 	}
 	if err := json.Unmarshal(in, &p); err != nil {
-		return actool.Errorf("参数解析失败：%v", err), nil
+		return actool.Errorf("参数解析失败：" + err.Error()), nil
 	}
 
 	pool := GetTorPool()
@@ -164,7 +164,7 @@ func (t *ToolSet) torpoolRotateHandler(ctx context.Context, in json.RawMessage) 
 
 	if p.InstanceID != nil {
 		if err := pool.RotateInstance(int(*p.InstanceID)); err != nil {
-			return actool.Errorf("轮换实例 %d 失败：%v", *p.InstanceID, err), nil
+			return actool.Errorf(fmt.Sprintf("轮换实例 %d 失败：%v", *p.InstanceID, err)), nil
 		}
 		return jsonResult(map[string]any{
 			"status":     "success",
@@ -185,7 +185,7 @@ func (t *ToolSet) torpoolAddGlobalHandler(ctx context.Context, in json.RawMessag
 		InstanceID int `json:"instance_id"`
 	}
 	if err := json.Unmarshal(in, &p); err != nil {
-		return actool.Errorf("参数解析失败：%v", err), nil
+		return actool.Errorf("参数解析失败：" + err.Error()), nil
 	}
 
 	pool := GetTorPool()
@@ -195,7 +195,7 @@ func (t *ToolSet) torpoolAddGlobalHandler(ctx context.Context, in json.RawMessag
 
 	inst, ok := pool.GetInstance(p.InstanceID)
 	if !ok || !inst.IsRunning() {
-		return actool.Errorf("实例 %d 不存在或未运行", p.InstanceID), nil
+		return actool.Errorf(fmt.Sprintf("实例 %d 不存在或未运行", p.InstanceID)), nil
 	}
 
 	socksAddr := inst.GetSOCKSAddr()
@@ -218,7 +218,7 @@ func (t *ToolSet) antiforensicsCleanHandler(ctx context.Context, in json.RawMess
 		All        bool   `json:"all"`
 	}
 	if err := json.Unmarshal(in, &p); err != nil {
-		return actool.Errorf("参数解析失败：%v", err), nil
+		return actool.Errorf("参数解析失败：" + err.Error()), nil
 	}
 
 	if p.WipeMethod == "" {

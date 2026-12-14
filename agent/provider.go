@@ -491,7 +491,7 @@ func (t quotaAwareTransport) RoundTrip(req *http.Request) (*http.Response, error
 	// （非本包发起的调用）就按原样发送，这条链路不挡真实调用。
 	snapshot := requestBodySnapshot(req)
 	if wireReq, ok := wireRequestFrom(req.Context()); ok && snapshot != "" {
-		if rebuilt, replaced, rerr := rewriteRequestBody(wireKindForURL(req.URL.Path), []byte(snapshot), wireReq); rerr != nil {
+		if rebuilt, replaced, rerr := rewriteRequestBody(req.Context(), wireKindForURL(req.URL.Path), []byte(snapshot), wireReq); rerr != nil {
 			log.Printf("[llm] WARN messages 重建失败，按 norma 原样发送: %v", rerr)
 		} else if replaced {
 			applyRequestBody(req, rebuilt)

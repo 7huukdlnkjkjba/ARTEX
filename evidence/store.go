@@ -13,6 +13,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -114,12 +115,22 @@ func (s *Store) writeBody(r io.Reader, expectedLength int64, expectedHash string
 	if err = os.Rename(f.Name(), path); err != nil {
 		return "", err
 	}
-	d, err := os.Open(filepath.Dir(path))
+	return hash, syncDir(filepath.Dir(path))
+}
+
+// syncDir 把目录项刷盘，保证 rename 之后的文件在崩溃后仍可见。这是 POSIX 的
+// 持久化语义；Windows 上目录句柄不支持 FlushFileBuffers（会返回 Access is
+// denied），而那里的 rename 本身已经是元数据事务，所以只在非 Windows 上报错。
+func syncDir(path string) error {
+	d, err := os.Open(path)
 	if err != nil {
-		return "", err
+		return err
 	}
 	defer d.Close()
-	return hash, d.Sync()
+	if err := d.Sync(); err != nil && runtime.GOOS != "windows" {
+		return err
+	}
+	return nil
 }
 
 // StageFindingsExport freezes bindings/report versions and makes private body

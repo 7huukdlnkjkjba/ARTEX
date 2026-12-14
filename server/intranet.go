@@ -500,10 +500,12 @@ func (s *Server) intranetListCredentials(w http.ResponseWriter, r *http.Request)
 	}
 	var creds []*db.CredentialRecord
 	var err error
+	// 用 lenient 列表：一行 secret 解不开（密钥轮换/密文被改动）不该让整个库存页 500，
+	// 该行带 secret_error 展示，其余照常。
 	if taskID > 0 {
-		creds, err = s.credStore.ListByTask(r.Context(), taskID)
+		creds, err = s.credStore.ListByTaskLenient(r.Context(), taskID)
 	} else {
-		creds, err = s.credStore.ListAll(r.Context())
+		creds, err = s.credStore.ListAllLenient(r.Context())
 	}
 	if err != nil {
 		writeErr(w, 500, "凭据读取失败: "+err.Error())
@@ -511,12 +513,17 @@ func (s *Server) intranetListCredentials(w http.ResponseWriter, r *http.Request)
 	}
 	items := []map[string]any{}
 	for _, c := range creds {
-		items = append(items, map[string]any{
+		item := map[string]any{
 			"id": c.ID, "task_id": c.TaskID, "username": c.Username,
 			"cred_type": c.CredType, "secret_masked": db.MaskSecret(c.Secret),
 			"domain": c.Domain, "source": c.Source, "verified": c.Verified,
 			"host_asset_id": c.HostAssetID, "created_at": c.CreatedAt,
-		})
+		}
+		if c.SecretErr != "" {
+			item["secret_status"] = "unreadable"
+			item["secret_error"] = c.SecretErr
+		}
+		items = append(items, item)
 	}
 	writeJSON(w, 200, map[string]any{"items": items})
 }

@@ -224,7 +224,7 @@ type Manager struct {
 	webSearchProxy   string
 	globalProxy      string
 	taskProxy        *taskProxyManager
-	torPool          *torpool.TorPool
+	torPool          *tunnel.TorPool
 }
 
 const (

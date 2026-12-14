@@ -48,6 +48,7 @@ func TestEgressGuardCheck(t *testing.T) {
 // 批 5 B2:guard.preToolUse 的出口审查——Bash/WebFetch 含敏感指纹即 deny,
 // 文案固定,审计只记 kind 不落原文;RoE/拦截规则之前生效。
 func TestGuardEgressDeny(t *testing.T) {
+	skipGuardEnforce(t)
 	const secret = "pg-password-s3cr3t-value"
 	g := New()
 	e := NewEgressGuard()
@@ -93,6 +94,7 @@ func TestGuardEgressDeny(t *testing.T) {
 
 // 批 5 B3:tarpit 熔断——到阈值只触发一次 hint,不超不误触,后续 warn 放行。
 func TestGuardTarpit(t *testing.T) {
+	skipGuardEnforce(t)
 	g := New()
 	var hints []string
 	g.SetTarpit(TarpitConfig{

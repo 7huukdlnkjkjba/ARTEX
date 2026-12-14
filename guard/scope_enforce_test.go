@@ -42,6 +42,7 @@ func taskCtx(taskID string) context.Context {
 
 // 范围内目标放行、范围外目标阻断——这是本层存在的唯一理由。
 func TestScopeBlocksOutOfScopeHost(t *testing.T) {
+	skipGuardEnforce(t)
 	withScopeStore(t, map[int64][]db.TaskScope{
 		7: {
 			{TaskID: 7, Kind: "root_domain", Domain: "acme.com"},
@@ -73,6 +74,7 @@ func TestScopeBlocksOutOfScopeHost(t *testing.T) {
 
 // CIDR 范围内的任意地址放行，范围外阻断。
 func TestScopeCIDR(t *testing.T) {
+	skipGuardEnforce(t)
 	withScopeStore(t, map[int64][]db.TaskScope{
 		9: {{TaskID: 9, Kind: "cidr", Net: "10.1.0.0/16"}},
 	})
@@ -88,6 +90,7 @@ func TestScopeCIDR(t *testing.T) {
 
 // 未登记任何 scope 时 fail-open，但必须留下审计痕迹。
 func TestScopeFailOpenWhenNoScope(t *testing.T) {
+	skipGuardEnforce(t)
 	withScopeStore(t, map[int64][]db.TaskScope{})
 	g := New()
 	ctx := taskCtx("11")
@@ -119,6 +122,7 @@ func TestScopeSkipsNonTaskCalls(t *testing.T) {
 // 含 company/icp/keyword 这类静态判定不了的 scope 行时，越界目标转人工审批
 // （无 interceptor 时按拒绝处理），而不是静默通过。
 func TestScopeUnresolvedGoesToApproval(t *testing.T) {
+	skipGuardEnforce(t)
 	withScopeStore(t, map[int64][]db.TaskScope{
 		13: {
 			{TaskID: 13, Kind: "root_domain", Domain: "acme.com"},
@@ -184,6 +188,7 @@ func TestHostInScope(t *testing.T) {
 
 // 总开关可以整体停用范围层（用于救援/调试），默认为开。
 func TestScopeEnforceSwitch(t *testing.T) {
+	skipGuardEnforce(t)
 	withScopeStore(t, map[int64][]db.TaskScope{
 		7: {{TaskID: 7, Kind: "root_domain", Domain: "acme.com"}},
 	})

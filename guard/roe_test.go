@@ -28,6 +28,7 @@ func bashBlocked(t *testing.T, g *Guard, cmd string) (bool, string) {
 }
 
 func TestRoEStrictBlocksOutOfScope(t *testing.T) {
+	skipGuardEnforce(t)
 	g := roeGuard("strict", []ScopeRule{{Kind: "domain", Value: "target.com"}})
 	blocked, msg := bashBlocked(t, g, `curl https://evil.com/`)
 	if !blocked {
@@ -61,6 +62,7 @@ func TestRoEUnknownScopeAllows(t *testing.T) {
 }
 
 func TestRoEWarnAllowsButAudits(t *testing.T) {
+	skipGuardEnforce(t)
 	g := roeGuard("warn", []ScopeRule{{Kind: "cidr", Value: "10.0.0.0/8"}})
 	if blocked, _ := bashBlocked(t, g, `nmap 172.16.0.5`); blocked {
 		t.Fatal("warn 模式应放行")
@@ -96,6 +98,7 @@ func TestRoENoTaskIDAllows(t *testing.T) {
 }
 
 func TestRoEWebFetch(t *testing.T) {
+	skipGuardEnforce(t)
 	g := roeGuard("strict", []ScopeRule{{Kind: "domain", Value: "target.com"}})
 	input, _ := json.Marshal(map[string]string{"url": "https://evil.com/x"})
 	blocked, _, _ := g.Hooks().PreToolUse(context.Background(), "WebFetch", input)

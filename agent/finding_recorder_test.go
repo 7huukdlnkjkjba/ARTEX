@@ -83,7 +83,9 @@ func TestReportFindingAtomicContract(t *testing.T) {
 		t.Fatal("notified before commit")
 	}
 	ts.SetFindingRecorder(nil)
-	got := call(`{"vulnclass":"TEST","summary":"legacy report","severity":"low"}`)
+	// 无 traffic_refs 的"老式"报告仍要走反幻觉闸门（evid.ClaimOnly），所以带一段
+	// 真实形态的响应片段；本用例校验的是"提交后才通知/计数"的原子性。
+	got := call(`{"vulnclass":"TEST","summary":"legacy report","severity":"low","evidence":"HTTP/1.1 200 OK\r\nServer: nginx/1.25.3"}`)
 	lines := strings.SplitN(got, "\n", 2)
 	if len(lines) != 2 {
 		t.Fatal(got)

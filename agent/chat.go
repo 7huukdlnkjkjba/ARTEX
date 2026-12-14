@@ -103,6 +103,8 @@ type chatVars struct{ DataDir, Now string }
 // tool_use / tool_result / text / result), tagged with the agent key as the
 // worker lane.
 func (c *ChatAgent) Chat(ctx context.Context, agentKey, sessionID, message string, maxTurns int, maxDuration time.Duration, webSearch bool, emit func(db.Activity)) (string, error) {
+	// 客户对话轮：破甲层 L1 人格分配器在这一轮生效（客户说逆向/权杖/渗透 → 对应人格）。
+	ctx = WithPersonaRouting(ctx, true)
 	// gate the global web-search opts by this agent's own flag.
 	ws := c.webSearch
 	if !webSearch {

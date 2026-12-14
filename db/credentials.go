@@ -38,6 +38,9 @@ type CredentialRecord struct {
 	Source      string    `json:"source"`
 	Verified    bool      `json:"verified"`
 	CreatedAt   time.Time `json:"created_at"`
+	// SecretErr 非空表示该行 secret 解不开(密钥轮换/密文被改动)。只有 *Lenient
+	// 列表接口会填充它;Get / ListByTask / ListAll 仍然诚实报错,避免拿空口令去认证。
+	SecretErr string `json:"secret_error,omitempty"`
 }
 
 // ValidCredType 校验凭据类型。
@@ -145,6 +148,12 @@ const credentialCols = `id, task_id, COALESCE(host_asset_id,0), username, cred_t
 	domain, source, verified, created_at`
 
 func (s *CredentialStore) scan(row interface{ Scan(...any) error }) (*CredentialRecord, error) {
+	return s.scanRow(row, false)
+}
+
+// scanRow 是 scan 的实现。lenient=true 时把解密失败降级成行内 SecretErr,
+// 供只读列表接口使用(库存不该因为一把旧密钥整页失败)。
+func (s *CredentialStore) scanRow(row interface{ Scan(...any) error }, lenient bool) (*CredentialRecord, error) {
 	var r CredentialRecord
 	var enc string
 	if err := row.Scan(&r.ID, &r.TaskID, &r.HostAssetID, &r.Username, &r.CredType, &enc,
@@ -153,6 +162,10 @@ func (s *CredentialStore) scan(row interface{ Scan(...any) error }) (*Credential
 	}
 	plain, err := s.decrypt(enc)
 	if err != nil {
+		if lenient {
+			r.SecretErr = err.Error()
+			return &r, nil
+		}
 		return nil, fmt.Errorf("credential %d: %w", r.ID, err)
 	}
 	r.Secret = plain
@@ -200,6 +213,45 @@ func (s *CredentialStore) ListAll(ctx context.Context) ([]*CredentialRecord, err
 	out := []*CredentialRecord{}
 	for rows.Next() {
 		r, err := s.scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// ListAllLenient 同 ListAll,但单行解密失败只在该行打 SecretErr,不打断整表。
+// 只给只读库存视图用:密钥轮换后旧行仍要能看见,而不是整页 500。
+func (s *CredentialStore) ListAllLenient(ctx context.Context) ([]*CredentialRecord, error) {
+	rows, err := s.d.QueryContext(ctx,
+		`SELECT `+credentialCols+` FROM credentials ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []*CredentialRecord{}
+	for rows.Next() {
+		r, err := s.scanRow(rows, true)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// ListByTaskLenient 是 ListByTask 的降级版,语义同 ListAllLenient。
+func (s *CredentialStore) ListByTaskLenient(ctx context.Context, taskID int64) ([]*CredentialRecord, error) {
+	rows, err := s.d.QueryContext(ctx,
+		`SELECT `+credentialCols+` FROM credentials WHERE task_id=$1 ORDER BY id`, taskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []*CredentialRecord{}
+	for rows.Next() {
+		r, err := s.scanRow(rows, true)
 		if err != nil {
 			return nil, err
 		}
